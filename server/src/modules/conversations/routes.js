@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate.js";
+import { authenticatedUserLimiter } from "../../middleware/rateLimiters.js";
 import { requireDatabase } from "../../middleware/requireDatabase.js";
 import { validate } from "../../middleware/validate.js";
 import * as controller from "./controller.js";
@@ -14,7 +15,7 @@ import {
 
 export const conversationsRouter = Router();
 
-conversationsRouter.use(requireDatabase, authenticate);
+conversationsRouter.use(requireDatabase, authenticate, authenticatedUserLimiter);
 conversationsRouter.get("/", validate(listConversationsSchema), controller.list);
 conversationsRouter.post("/", validate(createConversationSchema), controller.create);
 conversationsRouter.get("/:id", validate(conversationIdSchema), controller.get);

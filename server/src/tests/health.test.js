@@ -11,5 +11,6 @@ describe("GET /api/health", () => {
       service: "synaptiq-chatbot-api",
       database: "not_configured",
     });
+    expect(response.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/i);
   });
 });

@@ -1,15 +1,19 @@
 import jwt from "jsonwebtoken";
+import { z } from "zod";
 import { env } from "../config/env.js";
 
+const authorizationSchema = z.string().regex(/^Bearer\s+\S+$/);
+
 export function authenticate(req, res, next) {
-  const [scheme, token] = (req.get("authorization") ?? "").split(" ");
-  if (scheme !== "Bearer" || !token) {
+  const authorization = authorizationSchema.safeParse(req.get("authorization"));
+  if (!authorization.success) {
     return res.status(401).json({
       error: { code: "UNAUTHORIZED", message: "Authentication is required." },
     });
   }
 
   try {
+    const token = authorization.data.slice("Bearer ".length).trim();
     const payload = jwt.verify(token, env.JWT_ACCESS_SECRET);
     if (typeof payload === "string" || payload.type !== "access" || !payload.sub) {
       throw new Error("Invalid access token.");

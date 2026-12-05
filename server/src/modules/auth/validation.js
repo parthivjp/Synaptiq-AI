@@ -11,3 +11,8 @@ const credentials = z.object({
 
 export const signupSchema = z.object({ body: credentials, params: z.object({}), query: z.object({}) });
 export const loginSchema = z.object({ body: credentials, params: z.object({}), query: z.object({}) });
+export const emptyAuthRequestSchema = z.object({
+  body: z.object({}).strict(),
+  params: z.object({}).strict(),
+  query: z.object({}).strict(),
+});

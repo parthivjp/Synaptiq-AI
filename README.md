@@ -29,4 +29,4 @@ React + Vite + Tailwind ── HTTP / JWT ── Express ── Mongoose ── 
 
 ## Dependencies
 
-`concurrently` starts both workspace apps together; ESLint with `eslint-plugin-react`, Prettier, and Vitest/Playwright provide code quality and testing; React Router, Socket.io, Markdown/highlighting, and Recharts provide the requested client interactions; Express middleware, Mongoose, JWT, bcrypt, Zod, and the OpenAI SDK implement the API, persistence, security, and AI integration.
+`concurrently` starts both workspace apps together; ESLint with `eslint-plugin-react`, Prettier, and Vitest/Playwright provide code quality and testing; React Router, Socket.io, Markdown/highlighting, and Recharts provide the requested client interactions; Express middleware, Mongoose, JWT, bcrypt, Zod, and the OpenAI SDK implement the API, persistence, security, and AI integration. The direct `ws` dependency pins Socket.io's WebSocket transport to a patched release while its upstream dependency range catches up.

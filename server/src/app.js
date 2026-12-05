@@ -6,6 +6,7 @@ import mongoSanitize from "express-mongo-sanitize";
 import helmet from "helmet";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { requestId } from "./middleware/requestId.js";
 import { authRouter } from "./modules/auth/routes.js";
 import { conversationsRouter } from "./modules/conversations/routes.js";
 import { usersRouter } from "./modules/users/routes.js";
@@ -14,6 +15,7 @@ import { feedbackRouter } from "./modules/feedback/routes.js";
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
+  app.use(requestId);
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json({ limit: "32kb" }));

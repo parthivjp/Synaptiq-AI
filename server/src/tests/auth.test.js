@@ -80,4 +80,19 @@ describe("authentication routes", () => {
     expect(await User.countDocuments()).toBe(1);
     expect(authCookies.clearSessionCookie().options.httpOnly).toBe(true);
   });
+
+  it("validates refresh and logout requests and rejects malformed authorization headers", async () => {
+    expect((await request(app).post("/api/auth/refresh").query({ extra: "value" })).status).toBe(400);
+    expect((await request(app).post("/api/auth/logout").send({ unexpected: true })).status).toBe(400);
+    expect(
+      (await request(app).get("/api/auth/me").set("Authorization", "Bearer token with spaces")).status,
+    ).toBe(401);
+  });
+
+  it("returns a unique server-generated request ID in headers and error responses", async () => {
+    const response = await request(app).post("/api/auth/login").send(credentials);
+    const requestId = response.headers["x-request-id"];
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(response.body.requestId).toBe(requestId);
+  });
 });
