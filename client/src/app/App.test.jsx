@@ -13,13 +13,22 @@ vi.mock("socket.io-client", () => ({
 }));
 
 describe("App", () => {
-  it("renders the chatbot landing view", () => {
+  it("renders the chatbot landing view", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: "INVALID_REFRESH_TOKEN", message: "Unauthorized" } }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
     render(
       <BrowserRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
         <App />
       </BrowserRouter>,
     );
     expect(screen.getByRole("heading", { name: "A clearer way to think." })).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
   it("creates an account and protects the conversation route", async () => {

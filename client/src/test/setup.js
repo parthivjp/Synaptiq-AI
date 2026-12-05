@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 globalThis.ResizeObserver = class ResizeObserver {
   observe() {}
@@ -8,4 +8,7 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});

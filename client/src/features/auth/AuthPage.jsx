@@ -40,7 +40,7 @@ export default function AuthPage({ mode }) {
         <p className="mt-2 text-sm text-slate-400">
           {isSignup ? "Start a more thoughtful conversation." : "Sign in to continue your conversations."}
         </p>
-        <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+        <form className="mt-8 space-y-5" onChange={() => setFormError("")} onSubmit={handleSubmit}>
           <label className="block text-sm font-medium text-slate-300" htmlFor="email">
             Email address
             <input
