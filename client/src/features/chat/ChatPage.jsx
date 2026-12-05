@@ -53,8 +53,22 @@ export default function ChatPage() {
   useEffect(() => {
     let active = true;
     chatRequest("/conversations", session.accessToken)
-      .then((result) => {
-        if (active) setConversations(result.items);
+      .then(async (result) => {
+        if (!active) return;
+        if (result.items.length > 0) {
+          setConversations(result.items);
+          setActiveId(result.items[0].id);
+          return;
+        }
+
+        const created = await chatRequest("/conversations", session.accessToken, {
+          method: "POST",
+          body: JSON.stringify({}),
+        });
+        if (active) {
+          setConversations([created.conversation]);
+          setActiveId(created.conversation.id);
+        }
       })
       .catch((requestError) => {
         if (active) setError(requestError.message);

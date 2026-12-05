@@ -84,6 +84,26 @@ async function openConversation(user) {
 }
 
 describe("ChatPage streaming", () => {
+  it("creates and selects a conversation for a new user and enables the composer", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response({ items: [], nextCursor: null }))
+      .mockResolvedValueOnce(response({ conversation }))
+      .mockResolvedValueOnce(response({ items: [], nextCursor: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
+        <ToastProvider>
+          <ChatPage />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Existing conversation" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Write a message")).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("sends an optimistic message, renders streamed tokens, and stops generation", async () => {
     const user = userEvent.setup();
     await openConversation(user);

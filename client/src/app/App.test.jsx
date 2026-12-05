@@ -52,6 +52,25 @@ describe("App", () => {
             status: 200,
             headers: { "Content-Type": "application/json" },
           }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              conversation: {
+                id: "0123456789abcdef01234567",
+                title: "New conversation",
+                category: "casual",
+                updatedAt: new Date().toISOString(),
+              },
+            }),
+            { status: 201, headers: { "Content-Type": "application/json" } },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ items: [], nextCursor: null }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
         ),
     );
     render(

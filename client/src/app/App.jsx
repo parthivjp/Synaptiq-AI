@@ -2,10 +2,10 @@ import { lazy, Suspense } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider.jsx";
 import AuthPage from "../features/auth/AuthPage.jsx";
-import ChatPage from "../features/chat/ChatPage.jsx";
 import { ToastProvider } from "../components/ui/ToastProvider.jsx";
 import ErrorBoundary from "../components/ui/ErrorBoundary.jsx";
 
+const ChatPage = lazy(() => import("../features/chat/ChatPage.jsx"));
 const AdminDashboard = lazy(() => import("../features/admin/AdminDashboard.jsx"));
 
 function LandingPage() {
@@ -38,7 +38,11 @@ function ProtectedChat() {
   const { session, loading } = useAuth();
   if (loading) return <main className="min-h-screen bg-slate-950" aria-label="Loading session" />;
   if (!session) return <Navigate to="/login" replace />;
-  return <ChatPage />;
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-slate-950" aria-label="Loading chat" />}>
+      <ChatPage />
+    </Suspense>
+  );
 }
 
 function ProtectedAdmin() {

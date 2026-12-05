@@ -10,16 +10,12 @@ test("signup, stream, persist, rate, customize, and log in again", async ({ page
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await page.getByRole("button", { name: "New conversation" }).click();
+  await expect(page.getByLabel("Write a message")).toBeEnabled();
   await page.getByLabel("Write a message").fill(prompt);
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText(`You said: ${prompt}`, { exact: true })).toBeVisible();
 
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Conversations" })
-    .getByRole("button", { name: prompt, exact: true })
-    .click();
   await expect(page.getByText(`You said: ${prompt}`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Rate response up" }).click();
   await expect(page.getByRole("button", { name: "Rate response up" })).toHaveAttribute(
