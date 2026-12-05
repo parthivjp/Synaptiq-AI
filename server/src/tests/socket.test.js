@@ -241,4 +241,42 @@ describe("Socket.io chat", () => {
     expect(error.message).toContain("credentials");
     expect(error.message).not.toContain("private provider details");
   });
+
+  it("reports exhausted OpenAI credits instead of mislabeling them as a rate limit", async () => {
+    let attempts = 0;
+    const exhaustedProvider = {
+      streamChat() {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              next: async () => {
+                attempts += 1;
+                const error = new Error("private provider details");
+                error.status = 429;
+                error.code = "credit_balance_exhausted";
+                throw error;
+              },
+            };
+          },
+        };
+      },
+    };
+    await startSocketServer(exhaustedProvider);
+    const user = await createUserAndConversation("exhausted-credits@example.com");
+    const socket = await connect(user.token);
+    await joinConversation(socket, user.conversationId);
+    const failure = socketEvent(socket, "chat:error");
+
+    await acknowledge(socket, "chat:send", {
+      conversationId: user.conversationId,
+      requestId: randomUUID(),
+      content: "test exhausted credits",
+    });
+    const error = await failure;
+
+    expect(attempts).toBe(1);
+    expect(error.message).toContain("no remaining credits");
+    expect(error.message).not.toContain("rate-limiting");
+    expect(error.message).not.toContain("private provider details");
+  });
 });

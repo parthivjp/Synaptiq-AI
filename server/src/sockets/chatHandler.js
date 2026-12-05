@@ -43,6 +43,13 @@ function waitForRetry(delay, signal) {
 
 function isRetryableProviderError(error) {
   const status = error.status ?? error.statusCode;
+  if (
+    ["invalid_api_key", "insufficient_quota", "credit_balance_exhausted", "model_not_found"].includes(
+      error.code,
+    )
+  ) {
+    return false;
+  }
   return status === undefined || [408, 409, 429].includes(status) || status >= 500;
 }
 
@@ -69,8 +76,8 @@ function safeErrorMessage(error) {
   if (status === 401 || error.code === "invalid_api_key") {
     return "The AI provider rejected its credentials. Check OPENAI_API_KEY on the server.";
   }
-  if (error.code === "insufficient_quota") {
-    return "The AI provider account has no available quota. Check its billing and usage limits.";
+  if (["insufficient_quota", "credit_balance_exhausted"].includes(error.code)) {
+    return "The OpenAI API account has no remaining credits. Add API credits or enable billing for this key.";
   }
   if (status === 429) {
     return "The AI provider is rate-limiting requests. Please wait a moment and try again.";
