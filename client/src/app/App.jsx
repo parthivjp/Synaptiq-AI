@@ -1,6 +1,7 @@
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider.jsx";
 import AuthPage from "../features/auth/AuthPage.jsx";
+import ChatPage from "../features/chat/ChatPage.jsx";
 
 function LandingPage() {
   const { session } = useAuth();
@@ -32,14 +33,7 @@ function ProtectedChat() {
   const { session, loading } = useAuth();
   if (loading) return <main className="min-h-screen bg-slate-950" aria-label="Loading session" />;
   if (!session) return <Navigate to="/login" replace />;
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-slate-100">
-      <section className="text-center">
-        <p className="text-sm text-cyan-300">Signed in as {session.user.email}</p>
-        <h1 className="mt-3 text-3xl font-semibold">Your conversations are ready.</h1>
-      </section>
-    </main>
-  );
+  return <ChatPage />;
 }
 
 export default function App() {

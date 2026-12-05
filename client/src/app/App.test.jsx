@@ -35,6 +35,12 @@ describe("App", () => {
             }),
             { status: 201, headers: { "Content-Type": "application/json" } },
           ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ items: [], nextCursor: null }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
         ),
     );
     render(
@@ -48,7 +54,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Your conversations are ready." })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "New conversation" })).toBeInTheDocument();
     });
   });
 });
