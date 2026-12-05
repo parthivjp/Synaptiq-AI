@@ -204,4 +204,41 @@ describe("Socket.io chat", () => {
     await reconnected;
     expect(socket.connected).toBe(true);
   });
+
+  it("reports an OpenAI credential error safely without retrying it", async () => {
+    let attempts = 0;
+    const invalidKeyProvider = {
+      streamChat() {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              next: async () => {
+                attempts += 1;
+                const error = new Error("private provider details");
+                error.status = 401;
+                error.code = "invalid_api_key";
+                throw error;
+              },
+            };
+          },
+        };
+      },
+    };
+    await startSocketServer(invalidKeyProvider);
+    const user = await createUserAndConversation("invalid-key@example.com");
+    const socket = await connect(user.token);
+    await joinConversation(socket, user.conversationId);
+    const failure = socketEvent(socket, "chat:error");
+
+    await acknowledge(socket, "chat:send", {
+      conversationId: user.conversationId,
+      requestId: randomUUID(),
+      content: "test provider credentials",
+    });
+    const error = await failure;
+
+    expect(attempts).toBe(1);
+    expect(error.message).toContain("credentials");
+    expect(error.message).not.toContain("private provider details");
+  });
 });

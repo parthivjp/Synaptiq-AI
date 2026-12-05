@@ -41,6 +41,11 @@ function waitForRetry(delay, signal) {
   });
 }
 
+function isRetryableProviderError(error) {
+  const status = error.status ?? error.statusCode;
+  return status === undefined || [408, 409, 429].includes(status) || status >= 500;
+}
+
 async function* streamWithRetry(provider, messages, signal) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let emitted = false;
@@ -53,13 +58,29 @@ async function* streamWithRetry(provider, messages, signal) {
       }
       return;
     } catch (error) {
-      if (signal.aborted || emitted || attempt === 2) throw error;
+      if (signal.aborted || emitted || attempt === 2 || !isRetryableProviderError(error)) throw error;
       await waitForRetry(200 * 2 ** attempt, signal);
     }
   }
 }
 
-function safeErrorMessage() {
+function safeErrorMessage(error) {
+  const status = error.status ?? error.statusCode;
+  if (status === 401 || error.code === "invalid_api_key") {
+    return "The AI provider rejected its credentials. Check OPENAI_API_KEY on the server.";
+  }
+  if (error.code === "insufficient_quota") {
+    return "The AI provider account has no available quota. Check its billing and usage limits.";
+  }
+  if (status === 429) {
+    return "The AI provider is rate-limiting requests. Please wait a moment and try again.";
+  }
+  if (status === 404 || error.code === "model_not_found") {
+    return "The configured AI model is unavailable. Check OPENAI_MODEL on the server.";
+  }
+  if (error.name === "APIConnectionError" || error.name === "APIConnectionTimeoutError") {
+    return "The AI provider could not be reached. Check the server's network connection and try again.";
+  }
   return "The assistant couldn't generate a reply. Please try again.";
 }
 
@@ -148,12 +169,17 @@ async function runGeneration({
     if (error.name === "AbortError" || controller.signal.aborted) {
       io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:stopped", { conversationId, requestId });
     } else {
-      console.error("AI generation failed.", { errorType: error.name ?? "Error", requestId });
+      console.error("AI generation failed.", {
+        errorType: error.name ?? "Error",
+        status: error.status ?? error.statusCode,
+        code: error.code,
+        requestId,
+      });
       io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:error", {
         conversationId,
         requestId,
         code: "AI_GENERATION_FAILED",
-        message: safeErrorMessage(),
+        message: safeErrorMessage(error),
       });
     }
   } finally {
