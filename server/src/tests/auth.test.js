@@ -95,4 +95,43 @@ describe("authentication routes", () => {
     expect(requestId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(response.body.requestId).toBe(requestId);
   });
+
+  it("rejects absent, malformed, expired, and orphaned refresh sessions", async () => {
+    expect((await request(app).post("/api/auth/refresh")).status).toBe(401);
+    expect(
+      (await request(app).post("/api/auth/refresh").set("Cookie", "refreshToken=not-a-jwt")).status,
+    ).toBe(401);
+
+    const expiredSignup = await request(app)
+      .post("/api/auth/signup")
+      .send({ ...credentials, email: "expired@example.com" });
+    const expiredCookie = refreshToken(expiredSignup);
+    const expiredUser = await User.findOne({ email: "expired@example.com" });
+    await RefreshSession.updateOne({ userId: expiredUser._id }, { expiresAt: new Date(Date.now() - 1_000) });
+    expect((await request(app).post("/api/auth/refresh").set("Cookie", expiredCookie)).status).toBe(401);
+
+    const orphanSignup = await request(app)
+      .post("/api/auth/signup")
+      .send({ ...credentials, email: "orphan@example.com" });
+    const orphanCookie = refreshToken(orphanSignup);
+    const orphanUser = await User.findOne({ email: "orphan@example.com" });
+    const session = await RefreshSession.findOne({ userId: orphanUser._id });
+    await User.deleteOne({ _id: session.userId });
+    expect((await request(app).post("/api/auth/refresh").set("Cookie", orphanCookie)).status).toBe(401);
+    expect((await RefreshSession.findById(session._id)).revokedAt).not.toBeNull();
+  });
+
+  it("handles logout with an unrecognized cookie and an unavailable profile account", async () => {
+    expect((await request(app).post("/api/auth/logout").set("Cookie", "refreshToken=not-a-jwt")).status).toBe(
+      204,
+    );
+
+    const signup = await request(app).post("/api/auth/signup").send(credentials);
+    await User.deleteOne({ email: credentials.email });
+    const profile = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${signup.body.accessToken}`);
+    expect(profile.status).toBe(401);
+    expect(profile.body.error.code).toBe("UNAUTHORIZED");
+  });
 });

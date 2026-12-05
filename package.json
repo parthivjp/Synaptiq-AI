@@ -13,11 +13,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test --workspace server -- --coverage",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",
     "@playwright/test": "^1.65.2",
+    "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^9.1.2",
     "eslint": "^9.20.0",
     "eslint-plugin-react": "^7.37.5",

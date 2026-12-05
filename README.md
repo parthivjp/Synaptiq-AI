@@ -34,14 +34,15 @@ The access token is short-lived; the refresh token is rotated, SHA-256 hashed in
 
 ## Commands
 
-| Command                | Purpose                                                           |
-| ---------------------- | ----------------------------------------------------------------- |
-| `npm run dev`          | Start the client and API together                                 |
-| `npm test`             | Run client and server unit/integration/socket tests               |
-| `npm run test:e2e`     | Run Playwright browser flows with an isolated in-memory database  |
-| `npm run lint`         | Run ESLint                                                        |
-| `npm run format:check` | Verify Prettier formatting                                        |
-| `npm run build`        | Create production client assets and check the server entry points |
+| Command                 | Purpose                                                           |
+| ----------------------- | ----------------------------------------------------------------- |
+| `npm run dev`           | Start the client and API together                                 |
+| `npm test`              | Run client and server unit/integration/socket tests               |
+| `npm run test:coverage` | Measure server coverage with Vitest's V8 provider                 |
+| `npm run test:e2e`      | Run Playwright browser flows with an isolated in-memory database  |
+| `npm run lint`          | Run ESLint                                                        |
+| `npm run format:check`  | Verify Prettier formatting                                        |
+| `npm run build`         | Create production client assets and check the server entry points |
 
 The Playwright web server seeds a local-only admin account (`e2e-admin@example.com` / `Example-admin-pass-123`) into its disposable database. Do not use these credentials outside E2E.
 
@@ -113,4 +114,4 @@ The repository includes `vercel.json` and `render.yaml` as deployment starting p
 
 ## Dependency notes
 
-`concurrently` starts both workspaces; ESLint, Prettier, Vitest, and `@playwright/test` support linting, formatting, unit/integration tests, and browser E2E. React Router, Socket.io, Markdown/highlighting, and Recharts provide the client flows; Express middleware, Mongoose, JWT, bcrypt, Zod, and the OpenAI SDK cover the API, persistence, security, and AI. The direct `ws` dependency pins Socket.io's WebSocket transport to a patched release while its upstream dependency range catches up.
+`concurrently` starts both workspaces; ESLint, Prettier, Vitest with its V8 coverage provider, and `@playwright/test` support linting, formatting, unit/integration tests, coverage, and browser E2E. React Router, Socket.io, Markdown/highlighting, and Recharts provide the client flows; Express middleware, Mongoose, JWT, bcrypt, Zod, and the OpenAI SDK cover the API, persistence, security, and AI. The direct `ws` dependency pins Socket.io's WebSocket transport to a patched release while its upstream dependency range catches up.
