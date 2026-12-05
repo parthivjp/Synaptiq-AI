@@ -68,4 +68,49 @@ describe("App", () => {
       expect(screen.getByRole("heading", { name: "New conversation" })).toBeInTheDocument();
     });
   });
+
+  it("shows analytics to an admin session", async () => {
+    window.history.pushState({}, "", "/admin");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              accessToken: "admin-access-token",
+              user: { id: "admin-1", email: "admin@example.com", role: "admin" },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              periodDays: 30,
+              totals: {
+                users: 1,
+                conversations: 2,
+                messages: 3,
+                averageResponseTimeMs: 120,
+                tokenUsage: { input: 20, output: 30 },
+              },
+              daily: [],
+              ratings: { up: 1, down: 0 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        ),
+    );
+    render(
+      <BrowserRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
+        <App />
+      </BrowserRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Admin analytics" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("120 ms")).toBeInTheDocument();
+  });
 });

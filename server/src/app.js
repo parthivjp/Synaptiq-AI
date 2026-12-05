@@ -11,6 +11,7 @@ import { authRouter } from "./modules/auth/routes.js";
 import { conversationsRouter } from "./modules/conversations/routes.js";
 import { usersRouter } from "./modules/users/routes.js";
 import { feedbackRouter } from "./modules/feedback/routes.js";
+import { adminRouter } from "./modules/admin/routes.js";
 
 export function createApp() {
   const app = express();
@@ -48,6 +49,7 @@ export function createApp() {
   app.use("/api/conversations", conversationsRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/feedback", feedbackRouter);
+  app.use("/api/admin", adminRouter);
   app.use(errorHandler);
   return app;
 }

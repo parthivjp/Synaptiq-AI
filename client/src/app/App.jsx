@@ -1,9 +1,12 @@
+import { lazy, Suspense } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider.jsx";
 import AuthPage from "../features/auth/AuthPage.jsx";
 import ChatPage from "../features/chat/ChatPage.jsx";
 import { ToastProvider } from "../components/ui/ToastProvider.jsx";
 import ErrorBoundary from "../components/ui/ErrorBoundary.jsx";
+
+const AdminDashboard = lazy(() => import("../features/admin/AdminDashboard.jsx"));
 
 function LandingPage() {
   const { session } = useAuth();
@@ -38,6 +41,18 @@ function ProtectedChat() {
   return <ChatPage />;
 }
 
+function ProtectedAdmin() {
+  const { session, loading } = useAuth();
+  if (loading) return <main className="min-h-screen bg-slate-950" aria-label="Loading session" />;
+  if (!session) return <Navigate to="/login" replace />;
+  if (session.user.role !== "admin") return <Navigate to="/chat" replace />;
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-slate-950" aria-label="Loading analytics" />}>
+      <AdminDashboard />
+    </Suspense>
+  );
+}
+
 export default function App() {
   return (
     <ToastProvider>
@@ -48,6 +63,7 @@ export default function App() {
             <Route element={<AuthPage mode="login" />} path="/login" />
             <Route element={<AuthPage mode="signup" />} path="/signup" />
             <Route element={<ProtectedChat />} path="/chat" />
+            <Route element={<ProtectedAdmin />} path="/admin" />
           </Routes>
         </AuthProvider>
       </ErrorBoundary>

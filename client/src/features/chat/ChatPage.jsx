@@ -434,6 +434,16 @@ export default function ChatPage() {
         <div className="border-t border-slate-800 p-3">
           <p className="truncate px-2 py-1 text-xs text-slate-400">{session.user.email}</p>
           <div className="mt-1 flex justify-between">
+            {session.user.role === "admin" && (
+              <button
+                aria-label="Admin analytics"
+                className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+                onClick={() => navigate("/admin")}
+                type="button"
+              >
+                Analytics
+              </button>
+            )}
             <button
               aria-label="Personalization"
               className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
