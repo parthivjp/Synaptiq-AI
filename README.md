@@ -15,7 +15,7 @@ A MERN chatbot with JWT authentication, persistent conversations, real-time stre
 3. Run `npm install`, then `npm run dev`.
 4. Open http://localhost:5173. The API listens at http://localhost:4000.
 
-The API starts without MongoDB, but routes that read or write user data require a configured and reachable database. Tests and E2E use disposable MongoDB Memory Server instances. To use OpenAI, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. To use Gemini, create a key at [Google AI Studio](https://aistudio.google.com/apikey), set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` (the default model is `gemini-2.5-flash`). `AI_PROVIDER=mock` is deterministic and requires no key.
+The API starts without MongoDB, but routes that read or write user data require a configured and reachable database. Tests and E2E use disposable MongoDB Memory Server instances. To use OpenAI, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. To use Gemini, create a key at [Google AI Studio](https://aistudio.google.com/apikey), set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` (the default model is `gemini-3.5-flash-lite`). `AI_PROVIDER=mock` is deterministic and requires no key.
 
 ## Architecture
 

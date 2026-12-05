@@ -1,5 +1,10 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+
+if (process.env.NODE_ENV !== "test") {
+  dotenv.config({ path: fileURLToPath(new URL("../../../.env", import.meta.url)) });
+}
 
 const envSchema = z
   .object({
@@ -20,7 +25,7 @@ const envSchema = z
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().default("gpt-4o-mini"),
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+    GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
     AI_TIMEOUT_MS: z.coerce.number().positive().default(60_000),
   })
   .superRefine((config, context) => {
