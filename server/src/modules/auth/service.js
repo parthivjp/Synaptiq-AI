@@ -44,7 +44,7 @@ function createSessionCookie(token) {
     options: {
       httpOnly: true,
       secure: env.COOKIE_SECURE || env.NODE_ENV === "production",
-      sameSite: "strict",
+      sameSite: env.COOKIE_SAME_SITE,
       path: "/api/auth",
       maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
     },

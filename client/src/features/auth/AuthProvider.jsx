@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { authRequest } from "./api.js";
+import { authRequest, refreshSession } from "./api.js";
 
 const AuthContext = createContext(null);
 
@@ -15,7 +15,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    authRequest("refresh")
+    refreshSession()
       .then((data) => {
         if (active) acceptSession(data);
       })

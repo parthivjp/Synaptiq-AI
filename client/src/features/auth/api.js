@@ -1,4 +1,5 @@
 const API_URL = import.meta.env.VITE_API_URL ?? "";
+let refreshPromise;
 
 export class ApiError extends Error {
   constructor(message, status, code) {
@@ -27,4 +28,13 @@ export async function authRequest(path, body) {
     );
   }
   return data;
+}
+
+export function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = authRequest("refresh").finally(() => {
+      refreshPromise = undefined;
+    });
+  }
+  return refreshPromise;
 }

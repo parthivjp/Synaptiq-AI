@@ -15,12 +15,20 @@ const envSchema = z
       .string()
       .default("false")
       .transform((value) => value === "true"),
+    COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("strict"),
     AI_PROVIDER: z.enum(["mock", "openai"]).default("mock"),
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().default("gpt-4o-mini"),
     AI_TIMEOUT_MS: z.coerce.number().positive().default(60_000),
   })
   .superRefine((config, context) => {
+    if (config.COOKIE_SAME_SITE === "none" && !config.COOKIE_SECURE) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["COOKIE_SECURE"],
+        message: "COOKIE_SECURE must be true when COOKIE_SAME_SITE=none.",
+      });
+    }
     if (config.AI_PROVIDER === "openai" && !config.OPENAI_API_KEY) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
