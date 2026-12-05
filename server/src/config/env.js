@@ -16,9 +16,11 @@ const envSchema = z
       .default("false")
       .transform((value) => value === "true"),
     COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("strict"),
-    AI_PROVIDER: z.enum(["mock", "openai"]).default("mock"),
+    AI_PROVIDER: z.enum(["mock", "openai", "gemini"]).default("mock"),
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().default("gpt-4o-mini"),
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
     AI_TIMEOUT_MS: z.coerce.number().positive().default(60_000),
   })
   .superRefine((config, context) => {
@@ -34,6 +36,13 @@ const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ["OPENAI_API_KEY"],
         message: "OPENAI_API_KEY is required when AI_PROVIDER=openai.",
+      });
+    }
+    if (config.AI_PROVIDER === "gemini" && !config.GEMINI_API_KEY) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["GEMINI_API_KEY"],
+        message: "GEMINI_API_KEY is required when AI_PROVIDER=gemini.",
       });
     }
     if (config.NODE_ENV === "production") {

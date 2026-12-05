@@ -73,20 +73,34 @@ async function* streamWithRetry(provider, messages, signal) {
 
 function safeErrorMessage(error) {
   const status = error.status ?? error.statusCode;
+  const isGemini = env.AI_PROVIDER === "gemini";
+  const providerName = isGemini ? "Gemini" : "OpenAI";
+  const apiKeyName = isGemini ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
   if (status === 401 || error.code === "invalid_api_key") {
-    return "The AI provider rejected its credentials. Check OPENAI_API_KEY on the server.";
+    return isGemini
+      ? `The ${providerName} API rejected its credentials. Check ${apiKeyName} on the server.`
+      : "The AI provider rejected its credentials. Check OPENAI_API_KEY on the server.";
   }
   if (["insufficient_quota", "credit_balance_exhausted"].includes(error.code)) {
-    return "The OpenAI API account has no remaining credits. Add API credits or enable billing for this key.";
+    return isGemini
+      ? "Gemini API quota is exhausted. Check the provider's billing and usage limits for this key."
+      : "The OpenAI API account has no remaining credits. Add API credits or enable billing for this key.";
   }
   if (status === 429) {
-    return "The AI provider is rate-limiting requests. Please wait a moment and try again.";
+    return isGemini
+      ? "Gemini is rate-limiting requests. Please wait a moment and try again."
+      : "The AI provider is rate-limiting requests. Please wait a moment and try again.";
   }
   if (status === 404 || error.code === "model_not_found") {
-    return "The configured AI model is unavailable. Check OPENAI_MODEL on the server.";
+    const modelName = env.AI_PROVIDER === "gemini" ? "GEMINI_MODEL" : "OPENAI_MODEL";
+    return isGemini
+      ? `The configured ${providerName} model is unavailable. Check ${modelName} on the server.`
+      : "The configured AI model is unavailable. Check OPENAI_MODEL on the server.";
   }
   if (error.name === "APIConnectionError" || error.name === "APIConnectionTimeoutError") {
-    return "The AI provider could not be reached. Check the server's network connection and try again.";
+    return isGemini
+      ? `${providerName} could not be reached. Check the server's network connection and try again.`
+      : "The AI provider could not be reached. Check the server's network connection and try again.";
   }
   return "The assistant couldn't generate a reply. Please try again.";
 }

@@ -1,12 +1,12 @@
 # Synaptiq AI Chat
 
-A MERN chatbot with JWT authentication, persistent conversations, real-time streamed AI responses, user preferences, feedback, and admin analytics. The frontend is React 18/Vite/Tailwind; the backend is Node.js/Express/Mongoose with Socket.io and an OpenAI/mock provider abstraction.
+A MERN chatbot with JWT authentication, persistent conversations, real-time streamed AI responses, user preferences, feedback, and admin analytics. The frontend is React 18/Vite/Tailwind; the backend is Node.js/Express/Mongoose with Socket.io and mock, OpenAI, and Gemini providers.
 
 ## Requirements
 
 - Node.js 20 or newer and npm
 - MongoDB locally or a MongoDB Atlas connection string for persistent runtime data
-- An OpenAI API key only when enabling the OpenAI provider; mock streaming is the default
+- An OpenAI or Gemini API key only when enabling that provider; mock streaming is the default
 
 ## Local setup
 
@@ -15,7 +15,7 @@ A MERN chatbot with JWT authentication, persistent conversations, real-time stre
 3. Run `npm install`, then `npm run dev`.
 4. Open http://localhost:5173. The API listens at http://localhost:4000.
 
-The API starts without MongoDB, but routes that read or write user data require a configured and reachable database. Tests and E2E use disposable MongoDB Memory Server instances. To use OpenAI, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`; `AI_PROVIDER=mock` is deterministic and requires no key.
+The API starts without MongoDB, but routes that read or write user data require a configured and reachable database. Tests and E2E use disposable MongoDB Memory Server instances. To use OpenAI, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. To use Gemini, create a key at [Google AI Studio](https://aistudio.google.com/apikey), set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` (the default model is `gemini-2.5-flash`). `AI_PROVIDER=mock` is deterministic and requires no key.
 
 ## Architecture
 
@@ -27,7 +27,8 @@ React 18 + Vite + Tailwind
         └── Socket.io / token stream ──────┤
                                            └── AIProvider
                                                 ├── MockAIProvider
-                                                └── OpenAIProvider
+                                                ├── OpenAIProvider
+                                                └── GeminiProvider
 ```
 
 The access token is short-lived; the refresh token is rotated, SHA-256 hashed in MongoDB, and sent only in an httpOnly cookie. Socket handshakes use the access token and conversation room joins are ownership-checked. AI context always retains a server-owned category prompt; prompt text is treated as untrusted input.
@@ -48,7 +49,7 @@ The Playwright web server seeds a local-only admin account (`e2e-admin@example.c
 
 ## Environment
 
-All server and client variables are listed and commented in `.env.example`. Production requires `MONGODB_URI`, distinct `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values (32+ characters), `COOKIE_SECURE=true`, and the exact client origin in `CLIENT_ORIGIN`. `OPENAI_API_KEY` is optional unless `AI_PROVIDER=openai`.
+All server and client variables are listed and commented in `.env.example`. Production requires `MONGODB_URI`, distinct `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values (32+ characters), `COOKIE_SECURE=true`, and the exact client origin in `CLIENT_ORIGIN`. `OPENAI_API_KEY` and `GEMINI_API_KEY` are optional unless their respective provider is selected.
 
 For split-domain Vercel/Render hosting, set `COOKIE_SAME_SITE=none` with `COOKIE_SECURE=true` so the refresh cookie can be sent cross-site; CORS remains restricted to the configured `CLIENT_ORIGIN`. Local development defaults to `strict`.
 
@@ -100,7 +101,7 @@ Create a database user and network access rule, then copy the connection string 
 
 1. Create a Render Blueprint from this repository and apply `render.yaml`.
 2. Set `MONGODB_URI` and `CLIENT_ORIGIN` in the Render service environment.
-3. Keep the generated JWT secrets; set `AI_PROVIDER=openai` and add `OPENAI_API_KEY` only when enabling OpenAI.
+3. Keep the generated JWT secrets; set `AI_PROVIDER=openai` or `AI_PROVIDER=gemini` and add the matching API key only when enabling a hosted provider.
 4. Render exposes `/api/health` as the service health check.
 
 ### Client on Vercel
