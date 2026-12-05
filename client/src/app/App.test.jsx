@@ -4,6 +4,14 @@ import { BrowserRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.jsx";
 
+vi.mock("socket.io-client", () => ({
+  io: () => ({
+    connected: false,
+    on: () => {},
+    disconnect: () => {},
+  }),
+}));
+
 describe("App", () => {
   it("renders the chatbot landing view", () => {
     render(

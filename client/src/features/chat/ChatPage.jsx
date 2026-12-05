@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { LogOut, MessageSquarePlus, Pencil, Search, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { io } from "socket.io-client";
+import { LogOut, MessageSquarePlus, Pencil, Search, Square, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider.jsx";
 import { chatRequest } from "./api.js";
@@ -14,18 +15,19 @@ export default function ChatPage() {
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [activeRequestId, setActiveRequestId] = useState(null);
+  const socketRef = useRef(null);
+  const activeConversationIdRef = useRef(activeId);
+  activeConversationIdRef.current = activeId;
+  const activeRequestIdRef = useRef(activeRequestId);
+  activeRequestIdRef.current = activeRequestId;
 
   const activeConversation = conversations.find((item) => item.id === activeId);
   const visibleConversations = useMemo(
     () => conversations.filter((item) => item.title.toLowerCase().includes(search.toLowerCase())),
     [conversations, search],
   );
-  const loadConversations = useCallback(async () => {
-    const result = await chatRequest("/conversations", session.accessToken);
-    setConversations(result.items);
-  }, [session.accessToken]);
-
   useEffect(() => {
     let active = true;
     chatRequest("/conversations", session.accessToken)
@@ -44,11 +46,105 @@ export default function ChatPage() {
   }, [session.accessToken]);
 
   useEffect(() => {
+    const socket = io(import.meta.env.VITE_SOCKET_URL ?? "http://localhost:4000", {
+      auth: { token: session.accessToken },
+      reconnectionAttempts: 5,
+    });
+    socketRef.current = socket;
+
+    const onConnect = () => {
+      setSocketConnected(true);
+      setError("");
+    };
+    const onDisconnect = () => setSocketConnected(false);
+    const onConnectionError = () => {
+      setSocketConnected(false);
+      setError("Real-time connection failed. Check your connection and try again.");
+    };
+    const onUserMessage = ({ conversationId, requestId, message, conversation }) => {
+      setConversations((current) =>
+        [conversation, ...current.filter((item) => item.id !== conversation.id)].sort(
+          (left, right) => new Date(right.updatedAt) - new Date(left.updatedAt),
+        ),
+      );
+      if (conversationId !== activeConversationIdRef.current) return;
+      setMessages((current) => {
+        const pending = current.find((item) => item.id === `user-${requestId}`);
+        if (pending) return current.map((item) => (item.id === pending.id ? message : item));
+        if (current.some((item) => item.id === message.id)) return current;
+        return [...current, message];
+      });
+    };
+    const onToken = ({ conversationId, requestId, messageId, token }) => {
+      if (conversationId !== activeConversationIdRef.current) return;
+      setMessages((current) => {
+        const placeholderId = `assistant-${requestId}`;
+        if (current.some((item) => item.id === placeholderId)) {
+          return current.map((item) =>
+            item.id === placeholderId
+              ? { ...item, id: messageId, content: `${item.content}${token}`, streaming: true }
+              : item,
+          );
+        }
+        const streamed = current.find((item) => item.id === messageId);
+        if (streamed) {
+          return current.map((item) => (item.id === messageId ? { ...item, content: `${item.content}${token}` } : item));
+        }
+        return [...current, { id: messageId, role: "assistant", content: token, streaming: true }];
+      });
+    };
+    const onDone = ({ conversationId, requestId, message }) => {
+      if (conversationId === activeConversationIdRef.current) {
+        setMessages((current) => {
+          const placeholderId = `assistant-${requestId}`;
+          if (current.some((item) => item.id === message.id)) {
+            return current.map((item) => (item.id === message.id ? message : item));
+          }
+          if (current.some((item) => item.id === placeholderId)) {
+            return current.map((item) => (item.id === placeholderId ? message : item));
+          }
+          return [...current, message];
+        });
+      }
+      if (activeRequestIdRef.current === requestId) setActiveRequestId(null);
+    };
+    const onStopped = ({ conversationId, requestId }) => {
+      if (conversationId === activeConversationIdRef.current) {
+        setMessages((current) => current.filter((item) => item.id !== `assistant-${requestId}` && !item.streaming));
+      }
+      if (activeRequestIdRef.current === requestId) setActiveRequestId(null);
+    };
+    const onChatError = ({ conversationId, requestId, message }) => {
+      setError(message);
+      if (conversationId === activeConversationIdRef.current) {
+        setMessages((current) => current.filter((item) => item.id !== `assistant-${requestId}` && !item.streaming));
+      }
+      if (activeRequestIdRef.current === requestId) setActiveRequestId(null);
+    };
+
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.on("connect_error", onConnectionError);
+    socket.on("chat:user-message", onUserMessage);
+    socket.on("chat:token", onToken);
+    socket.on("chat:done", onDone);
+    socket.on("chat:stopped", onStopped);
+    socket.on("chat:error", onChatError);
+    if (socket.connected) onConnect();
+
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [session.accessToken]);
+
+  useEffect(() => {
     if (!activeId) {
       setMessages([]);
       return undefined;
     }
     let active = true;
+    setMessages([]);
     chatRequest(`/conversations/${activeId}/messages`, session.accessToken)
       .then((result) => {
         if (active) setMessages(result.items);
@@ -60,6 +156,13 @@ export default function ChatPage() {
       active = false;
     };
   }, [activeId, session.accessToken]);
+
+  useEffect(() => {
+    if (!activeId || !socketConnected || !socketRef.current) return;
+    socketRef.current.emit("chat:join", { conversationId: activeId }, (result) => {
+      if (!result?.ok) setError(result?.error ?? "Could not join this conversation.");
+    });
+  }, [activeId, socketConnected]);
 
   async function createConversation() {
     setError("");
@@ -78,29 +181,49 @@ export default function ChatPage() {
   async function sendMessage(event) {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || !activeId || sending) return;
-    const pendingId = `pending-${Date.now()}`;
+    if (!content || !activeId || activeRequestId || !socketConnected || !socketRef.current) return;
+    const requestId = crypto.randomUUID();
     setDraft("");
-    setSending(true);
-    setMessages((current) => [...current, { id: pendingId, role: "user", content }]);
-    try {
-      const result = await chatRequest(`/conversations/${activeId}/messages`, session.accessToken, {
-        method: "POST",
-        body: JSON.stringify({ content }),
-      });
-      setMessages((current) => current.map((item) => (item.id === pendingId ? result.message : item)));
-      setConversations((current) =>
-        [result.conversation, ...current.filter((item) => item.id !== result.conversation.id)].sort(
-          (left, right) => new Date(right.updatedAt) - new Date(left.updatedAt),
-        ),
-      );
-    } catch (requestError) {
-      setMessages((current) => current.filter((item) => item.id !== pendingId));
-      setDraft(content);
-      setError(requestError.message);
-    } finally {
-      setSending(false);
-    }
+    setError("");
+    setActiveRequestId(requestId);
+    setMessages((current) => [
+      ...current,
+      { id: `user-${requestId}`, role: "user", content },
+      { id: `assistant-${requestId}`, role: "assistant", content: "", streaming: true },
+    ]);
+    socketRef.current.emit(
+      "chat:send",
+      { conversationId: activeId, requestId, content, category: activeConversation?.category },
+      (result) => {
+        if (!result?.ok) {
+          setMessages((current) =>
+            current.filter((item) => item.id !== `user-${requestId}` && item.id !== `assistant-${requestId}`),
+          );
+          setDraft(content);
+          setActiveRequestId(null);
+          setError(result?.error ?? "The message could not be sent.");
+          return;
+        }
+        setMessages((current) =>
+          current.map((item) =>
+            item.id === `user-${requestId}`
+              ? {
+                  ...item,
+                  id: result.messageId,
+                  createdAt: new Date().toISOString(),
+                }
+              : item,
+          ),
+        );
+      },
+    );
+  }
+
+  function stopGeneration() {
+    if (!activeRequestId || !socketRef.current) return;
+    socketRef.current.emit("chat:stop", { requestId: activeRequestId }, (result) => {
+      if (!result?.ok) setError(result?.error ?? "Could not stop the response.");
+    });
   }
 
   async function renameConversation(conversation) {
@@ -211,8 +334,11 @@ export default function ChatPage() {
         </div>
       </aside>
       <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-slate-800 px-6 py-4">
+        <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
           <h1 className="text-sm font-medium text-slate-200">{activeConversation?.title ?? "New conversation"}</h1>
+          <p aria-live="polite" className="text-xs text-slate-500">
+            {socketConnected ? "Connected" : "Reconnecting…"}
+          </p>
         </header>
         {error && (
           <p className="mx-auto mt-4 max-w-3xl rounded-lg border border-rose-900 bg-rose-950/50 px-4 py-2 text-sm text-rose-200" role="alert">
@@ -234,7 +360,10 @@ export default function ChatPage() {
                 <p className="mb-2 text-xs font-medium uppercase tracking-wide text-cyan-300">
                   {message.role === "user" ? "You" : "Synaptiq"}
                 </p>
-                <p className="whitespace-pre-wrap text-sm leading-7 text-slate-200">{message.content}</p>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-slate-200">
+                  {message.content}
+                  {message.streaming && <span aria-label="Assistant is typing" className="ml-1 animate-pulse">▍</span>}
+                </p>
               </li>
             ))}
           </ol>
@@ -245,7 +374,7 @@ export default function ChatPage() {
           </label>
           <textarea
             className="max-h-40 min-h-12 flex-1 resize-y rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm outline-none focus:border-cyan-700"
-            disabled={!activeId || sending}
+            disabled={!activeId || Boolean(activeRequestId) || !socketConnected}
             id="message"
             maxLength={12000}
             onChange={(event) => setDraft(event.target.value)}
@@ -253,13 +382,25 @@ export default function ChatPage() {
             rows={1}
             value={draft}
           />
-          <button
-            className="self-end rounded-xl bg-cyan-300 px-5 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40"
-            disabled={!activeId || !draft.trim() || sending}
-            type="submit"
-          >
-            {sending ? "Saving…" : "Send"}
-          </button>
+          {activeRequestId ? (
+            <button
+              aria-label="Stop generating"
+              className="self-end rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
+              onClick={stopGeneration}
+              type="button"
+            >
+              <Square aria-hidden="true" className="mr-2 inline" size={14} />
+              Stop
+            </button>
+          ) : (
+            <button
+              className="self-end rounded-xl bg-cyan-300 px-5 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40"
+              disabled={!activeId || !draft.trim() || !socketConnected}
+              type="submit"
+            >
+              Send
+            </button>
+          )}
         </form>
       </section>
     </main>
