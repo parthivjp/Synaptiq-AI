@@ -4,5 +4,6 @@ export default defineConfig({
   test: {
     environment: "node",
     clearMocks: true,
+    setupFiles: ["./src/tests/setup.js"],
   },
 });
