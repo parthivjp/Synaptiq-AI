@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../components/ui/ToastProvider.jsx";
 import ChatPage from "./ChatPage.jsx";
 
 const socketState = vi.hoisted(() => ({
@@ -73,7 +74,9 @@ afterEach(() => {
 async function openConversation(user) {
   render(
     <MemoryRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
-      <ChatPage />
+      <ToastProvider>
+        <ChatPage />
+      </ToastProvider>
     </MemoryRouter>,
   );
   await user.click(await screen.findByRole("button", { name: "Existing conversation" }));

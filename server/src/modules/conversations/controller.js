@@ -14,11 +14,11 @@ export async function get(req, res) {
   res.json({ conversation });
 }
 
-export async function rename(req, res) {
-  const conversation = await conversationService.renameConversation(
+export async function update(req, res) {
+  const conversation = await conversationService.updateConversation(
     req.user.id,
     req.validated.params.id,
-    req.validated.body.title,
+    req.validated.body,
   );
   res.json({ conversation });
 }

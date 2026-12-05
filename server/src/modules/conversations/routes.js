@@ -9,7 +9,7 @@ import {
   createMessageSchema,
   listConversationsSchema,
   listMessagesSchema,
-  renameConversationSchema,
+  updateConversationSchema,
 } from "./validation.js";
 
 export const conversationsRouter = Router();
@@ -18,7 +18,7 @@ conversationsRouter.use(requireDatabase, authenticate);
 conversationsRouter.get("/", validate(listConversationsSchema), controller.list);
 conversationsRouter.post("/", validate(createConversationSchema), controller.create);
 conversationsRouter.get("/:id", validate(conversationIdSchema), controller.get);
-conversationsRouter.patch("/:id", validate(renameConversationSchema), controller.rename);
+conversationsRouter.patch("/:id", validate(updateConversationSchema), controller.update);
 conversationsRouter.delete("/:id", validate(conversationIdSchema), controller.remove);
 conversationsRouter.get("/:id/messages", validate(listMessagesSchema), controller.listMessages);
 conversationsRouter.post("/:id/messages", validate(createMessageSchema), controller.createMessage);

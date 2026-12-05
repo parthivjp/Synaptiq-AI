@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { getRatings } from "../feedback/service.js";
 import { Conversation, Message } from "./model.js";
 
 function encodeCursor(date, id) {
@@ -92,10 +93,10 @@ export async function getConversation(userId, id) {
   return toConversation(conversation);
 }
 
-export async function renameConversation(userId, id, title) {
+export async function updateConversation(userId, id, updates) {
   const conversation = await Conversation.findOneAndUpdate(
     { _id: id, userId },
-    { $set: { title } },
+    { $set: updates },
     { new: true, runValidators: true },
   ).lean();
   if (!conversation) throw notFound();
@@ -120,8 +121,18 @@ export async function listMessages(userId, conversationId, { cursor, limit }) {
     .limit(limit + 1)
     .lean();
   const result = paginationResult(rows, limit, "createdAt");
+  const ratings = await getRatings(
+    userId,
+    conversationId,
+    result.items.map((message) => message._id),
+  );
   return {
-    items: result.items.map(toMessage).reverse(),
+    items: result.items
+      .map((message) => ({
+        ...toMessage(message),
+        feedback: ratings.get(message._id.toString()) ?? null,
+      }))
+      .reverse(),
     nextCursor: result.nextCursor,
   };
 }

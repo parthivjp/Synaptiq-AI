@@ -1,13 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { LogOut, Menu, MessageSquarePlus, Pencil, RefreshCcw, Search, Square, Trash2, X } from "lucide-react";
+import {
+  LogOut,
+  Menu,
+  MessageSquarePlus,
+  Pencil,
+  RefreshCcw,
+  Search,
+  Settings,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider.jsx";
 import { chatRequest } from "./api.js";
 import MarkdownMessage from "./MarkdownMessage.jsx";
+import SettingsDialog from "../settings/SettingsDialog.jsx";
+import { useToast } from "../../components/ui/ToastProvider.jsx";
 
 export default function ChatPage() {
-  const { session, logout } = useAuth();
+  const { session, logout, updatePreferences } = useAuth();
+  const { notify } = useToast();
   const navigate = useNavigate();
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -20,6 +36,7 @@ export default function ChatPage() {
   const [socketConnected, setSocketConnected] = useState(false);
   const [activeRequestId, setActiveRequestId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const socketRef = useRef(null);
   const messagesEndRef = useRef(null);
   const formRef = useRef(null);
@@ -264,6 +281,41 @@ export default function ChatPage() {
     );
   }
 
+  async function updateCategory(category) {
+    if (!activeId || category === activeConversation?.category) return;
+    try {
+      const result = await chatRequest(`/conversations/${activeId}`, session.accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({ category }),
+      });
+      setConversations((current) =>
+        current.map((item) => (item.id === activeId ? result.conversation : item)),
+      );
+      notify(`Chat category changed to ${category}.`, "success");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function rateResponse(message, rating) {
+    try {
+      await chatRequest("/feedback", session.accessToken, {
+        method: "POST",
+        body: JSON.stringify({
+          conversationId: activeId,
+          messageId: message.id,
+          rating,
+        }),
+      });
+      setMessages((current) =>
+        current.map((item) => (item.id === message.id ? { ...item, feedback: rating } : item)),
+      );
+      notify("Thanks for rating this response.", "success");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
   async function renameConversation(conversation) {
     const title = window.prompt("Choose a conversation title", conversation.title)?.trim();
     if (!title || title === conversation.title) return;
@@ -316,7 +368,9 @@ export default function ChatPage() {
         }`}
       >
         <div className="flex items-center justify-between p-4">
-          <span className="font-semibold tracking-wide text-cyan-200">Synaptiq AI</span>
+          <span className="font-semibold tracking-wide text-cyan-200">
+            {session.user.preferences?.chatbotName ?? "Synaptiq AI"}
+          </span>
           <button
             aria-label="New conversation"
             className="rounded-lg p-2 text-slate-300 hover:bg-slate-800 hover:text-white"
@@ -377,16 +431,27 @@ export default function ChatPage() {
             </div>
           ))}
         </nav>
-        <div className="flex items-center justify-between border-t border-slate-800 p-4">
-          <span className="truncate text-xs text-slate-400">{session.user.email}</span>
-          <button
-            aria-label="Sign out"
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
-            onClick={signOut}
-            type="button"
-          >
-            <LogOut aria-hidden="true" size={16} />
-          </button>
+        <div className="border-t border-slate-800 p-3">
+          <p className="truncate px-2 py-1 text-xs text-slate-400">{session.user.email}</p>
+          <div className="mt-1 flex justify-between">
+            <button
+              aria-label="Personalization"
+              className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+              onClick={() => setSettingsOpen(true)}
+              type="button"
+            >
+              <Settings aria-hidden="true" size={15} />
+              Settings
+            </button>
+            <button
+              aria-label="Sign out"
+              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
+              onClick={signOut}
+              type="button"
+            >
+              <LogOut aria-hidden="true" size={16} />
+            </button>
+          </div>
         </div>
       </aside>
       <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col">
@@ -400,13 +465,34 @@ export default function ChatPage() {
             >
               {sidebarOpen ? <X aria-hidden="true" size={18} /> : <Menu aria-hidden="true" size={18} />}
             </button>
-            <h1 className="text-sm font-medium text-slate-200">
-              {activeConversation?.title ?? "New conversation"}
-            </h1>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-medium text-slate-200">
+                {activeConversation?.title ?? "New conversation"}
+              </h1>
+              <p className="text-xs text-slate-500">
+                {session.user.preferences?.chatbotName ?? "Synaptiq AI"}
+              </p>
+            </div>
           </div>
-          <p aria-live="polite" className="text-xs text-slate-500">
-            {socketConnected ? "Connected" : "Reconnecting…"}
-          </p>
+          <div className="flex items-center gap-3">
+            <label>
+              <span className="sr-only">Chat category</span>
+              <select
+                aria-label="Chat category"
+                className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-300 disabled:opacity-50"
+                disabled={!activeId}
+                onChange={(event) => updateCategory(event.target.value)}
+                value={activeConversation?.category ?? "casual"}
+              >
+                <option value="casual">Casual</option>
+                <option value="professional">Professional</option>
+                <option value="creative">Creative</option>
+              </select>
+            </label>
+            <p aria-live="polite" className="hidden text-xs text-slate-500 sm:block">
+              {socketConnected ? "Connected" : "Reconnecting…"}
+            </p>
+          </div>
         </header>
         {error && (
           <p
@@ -456,6 +542,32 @@ export default function ChatPage() {
                     </span>
                   )}
                 </div>
+                {message.role === "assistant" && !message.streaming && (
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      aria-label="Rate response up"
+                      aria-pressed={message.feedback === "up"}
+                      className={`rounded-lg p-1.5 hover:bg-slate-800 ${
+                        message.feedback === "up" ? "text-emerald-300" : "text-slate-500"
+                      }`}
+                      onClick={() => rateResponse(message, "up")}
+                      type="button"
+                    >
+                      <ThumbsUp aria-hidden="true" size={15} />
+                    </button>
+                    <button
+                      aria-label="Rate response down"
+                      aria-pressed={message.feedback === "down"}
+                      className={`rounded-lg p-1.5 hover:bg-slate-800 ${
+                        message.feedback === "down" ? "text-rose-300" : "text-slate-500"
+                      }`}
+                      onClick={() => rateResponse(message, "down")}
+                      type="button"
+                    >
+                      <ThumbsDown aria-hidden="true" size={15} />
+                    </button>
+                  </div>
+                )}
                 {message.role === "assistant" &&
                   !message.streaming &&
                   message.id === [...messages].reverse().find((item) => item.role === "assistant")?.id && (
@@ -516,6 +628,14 @@ export default function ChatPage() {
           )}
         </form>
       </section>
+      {settingsOpen && (
+        <SettingsDialog
+          accessToken={session.accessToken}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={updatePreferences}
+          preferences={session.user.preferences ?? { theme: "system", chatbotName: "Synaptiq AI" }}
+        />
+      )}
     </main>
   );
 }

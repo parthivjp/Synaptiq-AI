@@ -30,6 +30,24 @@ export function AuthProvider({ children }) {
     };
   }, [acceptSession]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    if (!session?.user.preferences?.theme) {
+      delete document.documentElement.dataset.theme;
+      return undefined;
+    }
+    const preference = session.user.preferences.theme;
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const updateTheme = () => {
+      document.documentElement.dataset.theme =
+        preference === "system" ? (media?.matches ? "dark" : "light") : preference;
+    };
+    updateTheme();
+    if (preference !== "system" || !media) return undefined;
+    media.addEventListener?.("change", updateTheme);
+    return () => media.removeEventListener?.("change", updateTheme);
+  }, [session?.user.preferences?.theme]);
+
   const login = useCallback(
     async (credentials) => acceptSession(await authRequest("login", credentials)),
     [acceptSession],
@@ -42,10 +60,23 @@ export function AuthProvider({ children }) {
     await authRequest("logout");
     setSession(null);
   }, []);
+  const updatePreferences = useCallback((preferences) => {
+    setSession((current) =>
+      current
+        ? {
+            ...current,
+            user: {
+              ...current.user,
+              preferences: { ...current.user.preferences, ...preferences },
+            },
+          }
+        : current,
+    );
+  }, []);
 
   const value = useMemo(
-    () => ({ session, loading, error, login, signup, logout }),
-    [session, loading, error, login, signup, logout],
+    () => ({ session, loading, error, login, signup, logout, updatePreferences }),
+    [session, loading, error, login, signup, logout, updatePreferences],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

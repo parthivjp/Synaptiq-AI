@@ -21,8 +21,13 @@ export const conversationIdSchema = z.object({
   params: z.object({ id: objectId }),
   query: empty,
 });
-export const renameConversationSchema = z.object({
-  body: z.object({ title: z.string().trim().min(1).max(80) }),
+export const updateConversationSchema = z.object({
+  body: z
+    .object({
+      title: z.string().trim().min(1).max(80).optional(),
+      category: z.enum(["casual", "professional", "creative"]).optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Provide a title or category."),
   params: z.object({ id: objectId }),
   query: empty,
 });
