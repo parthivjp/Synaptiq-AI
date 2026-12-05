@@ -65,7 +65,10 @@ export default function AuthPage({ mode }) {
             />
           </label>
           {(formError || sessionError) && (
-            <p className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-200" role="alert">
+            <p
+              className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-200"
+              role="alert"
+            >
               {formError || sessionError}
             </p>
           )}
@@ -79,7 +82,10 @@ export default function AuthPage({ mode }) {
         </form>
         <p className="mt-6 text-center text-sm text-slate-400">
           {isSignup ? "Already have an account?" : "New to Synaptiq?"}{" "}
-          <Link className="font-medium text-cyan-300 hover:text-cyan-200" to={isSignup ? "/login" : "/signup"}>
+          <Link
+            className="font-medium text-cyan-300 hover:text-cyan-200"
+            to={isSignup ? "/login" : "/signup"}
+          >
             {isSignup ? "Sign in" : "Create an account"}
           </Link>
         </p>

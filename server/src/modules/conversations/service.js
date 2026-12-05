@@ -27,10 +27,7 @@ function cursorFilter(cursor, field = "updatedAt") {
     throw error;
   }
   return {
-    $or: [
-      { [field]: { $lt: parsed.date } },
-      { [field]: parsed.date, _id: { $lt: parsed.id } },
-    ],
+    $or: [{ [field]: { $lt: parsed.date } }, { [field]: parsed.date, _id: { $lt: parsed.id } }],
   };
 }
 

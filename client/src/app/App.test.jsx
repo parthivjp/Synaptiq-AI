@@ -30,10 +30,13 @@ describe("App", () => {
       vi
         .fn()
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ error: { code: "INVALID_REFRESH_TOKEN", message: "Unauthorized" } }), {
-            status: 401,
-            headers: { "Content-Type": "application/json" },
-          }),
+          new Response(
+            JSON.stringify({ error: { code: "INVALID_REFRESH_TOKEN", message: "Unauthorized" } }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
         )
         .mockResolvedValueOnce(
           new Response(

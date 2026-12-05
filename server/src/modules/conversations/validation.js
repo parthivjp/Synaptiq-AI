@@ -9,11 +9,18 @@ const pagination = z.object({
 
 export const listConversationsSchema = z.object({ body: empty, params: empty, query: pagination });
 export const createConversationSchema = z.object({
-  body: z.object({ title: z.string().trim().min(1).max(80).optional(), category: z.enum(["casual", "professional", "creative"]).optional() }),
+  body: z.object({
+    title: z.string().trim().min(1).max(80).optional(),
+    category: z.enum(["casual", "professional", "creative"]).optional(),
+  }),
   params: empty,
   query: empty,
 });
-export const conversationIdSchema = z.object({ body: empty, params: z.object({ id: objectId }), query: empty });
+export const conversationIdSchema = z.object({
+  body: empty,
+  params: z.object({ id: objectId }),
+  query: empty,
+});
 export const renameConversationSchema = z.object({
   body: z.object({ title: z.string().trim().min(1).max(80) }),
   params: z.object({ id: objectId }),

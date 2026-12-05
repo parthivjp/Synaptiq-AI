@@ -90,7 +90,8 @@ describe("conversation and message routes", () => {
       (await withAuth(owner.token).post(`/api/conversations/${id}/messages`).send({ content: "" })).status,
     ).toBe(400);
     expect(
-      (await withAuth(stranger.token).post(`/api/conversations/${id}/messages`).send({ content: "hello" })).status,
+      (await withAuth(stranger.token).post(`/api/conversations/${id}/messages`).send({ content: "hello" }))
+        .status,
     ).toBe(404);
   });
 });

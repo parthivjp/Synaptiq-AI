@@ -133,6 +133,41 @@ describe("Socket.io chat", () => {
     expect(await Message.countDocuments({ conversationId: user.conversationId, role: "assistant" })).toBe(0);
   });
 
+  it("regenerates only the latest assistant response and replaces it on completion", async () => {
+    await startSocketServer(new MockAIProvider({ chunkSize: 10, delayMs: 1 }));
+    const user = await createUserAndConversation("regenerate@example.com");
+    const socket = await connect(user.token);
+    await joinConversation(socket, user.conversationId);
+
+    const firstDone = socketEvent(socket, "chat:done");
+    await acknowledge(socket, "chat:send", {
+      conversationId: user.conversationId,
+      requestId: randomUUID(),
+      content: "write a short poem",
+    });
+    const firstResponse = await firstDone;
+
+    const nextDone = socketEvent(socket, "chat:done");
+    const requestId = randomUUID();
+    const accepted = await acknowledge(socket, "chat:regenerate", {
+      conversationId: user.conversationId,
+      assistantMessageId: firstResponse.message.id,
+      requestId,
+    });
+    expect(accepted).toMatchObject({ ok: true, replacedMessageId: firstResponse.message.id });
+    const regenerated = await nextDone;
+    expect(regenerated.replacedMessageId).toBe(firstResponse.message.id);
+    expect(regenerated.message.id).not.toBe(firstResponse.message.id);
+    expect(await Message.countDocuments({ conversationId: user.conversationId, role: "assistant" })).toBe(1);
+
+    const stale = await acknowledge(socket, "chat:regenerate", {
+      conversationId: user.conversationId,
+      assistantMessageId: firstResponse.message.id,
+      requestId: randomUUID(),
+    });
+    expect(stale.ok).toBe(false);
+  });
+
   it("returns a safe provider failure and allows a reconnect with the same access token", async () => {
     const failingProvider = {
       streamChat() {

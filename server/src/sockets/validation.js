@@ -11,4 +11,9 @@ export const sendSchema = z.object({
   content: z.string().trim().min(1).max(12000),
   category: z.enum(["casual", "professional", "creative"]).optional(),
 });
+export const regenerateSchema = z.object({
+  conversationId: objectId,
+  requestId,
+  assistantMessageId: objectId,
+});
 export const stopSchema = z.object({ requestId });

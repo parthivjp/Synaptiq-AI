@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { LogOut, MessageSquarePlus, Pencil, Search, Square, Trash2 } from "lucide-react";
+import { LogOut, Menu, MessageSquarePlus, Pencil, RefreshCcw, Search, Square, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider.jsx";
 import { chatRequest } from "./api.js";
+import MarkdownMessage from "./MarkdownMessage.jsx";
 
 export default function ChatPage() {
   const { session, logout } = useAuth();
@@ -11,13 +12,17 @@ export default function ChatPage() {
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [socketConnected, setSocketConnected] = useState(false);
   const [activeRequestId, setActiveRequestId] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const socketRef = useRef(null);
+  const messagesEndRef = useRef(null);
+  const formRef = useRef(null);
   const activeConversationIdRef = useRef(activeId);
   activeConversationIdRef.current = activeId;
   const activeRequestIdRef = useRef(activeRequestId);
@@ -88,36 +93,43 @@ export default function ChatPage() {
         }
         const streamed = current.find((item) => item.id === messageId);
         if (streamed) {
-          return current.map((item) => (item.id === messageId ? { ...item, content: `${item.content}${token}` } : item));
+          return current.map((item) =>
+            item.id === messageId ? { ...item, content: `${item.content}${token}` } : item,
+          );
         }
         return [...current, { id: messageId, role: "assistant", content: token, streaming: true }];
       });
     };
-    const onDone = ({ conversationId, requestId, message }) => {
+    const onDone = ({ conversationId, requestId, message, replacedMessageId }) => {
       if (conversationId === activeConversationIdRef.current) {
         setMessages((current) => {
+          const withoutReplaced = current.filter((item) => item.id !== replacedMessageId);
           const placeholderId = `assistant-${requestId}`;
-          if (current.some((item) => item.id === message.id)) {
-            return current.map((item) => (item.id === message.id ? message : item));
+          if (withoutReplaced.some((item) => item.id === message.id)) {
+            return withoutReplaced.map((item) => (item.id === message.id ? message : item));
           }
-          if (current.some((item) => item.id === placeholderId)) {
-            return current.map((item) => (item.id === placeholderId ? message : item));
+          if (withoutReplaced.some((item) => item.id === placeholderId)) {
+            return withoutReplaced.map((item) => (item.id === placeholderId ? message : item));
           }
-          return [...current, message];
+          return [...withoutReplaced, message];
         });
       }
       if (activeRequestIdRef.current === requestId) setActiveRequestId(null);
     };
     const onStopped = ({ conversationId, requestId }) => {
       if (conversationId === activeConversationIdRef.current) {
-        setMessages((current) => current.filter((item) => item.id !== `assistant-${requestId}` && !item.streaming));
+        setMessages((current) =>
+          current.filter((item) => item.id !== `assistant-${requestId}` && !item.streaming),
+        );
       }
       if (activeRequestIdRef.current === requestId) setActiveRequestId(null);
     };
     const onChatError = ({ conversationId, requestId, message }) => {
       setError(message);
       if (conversationId === activeConversationIdRef.current) {
-        setMessages((current) => current.filter((item) => item.id !== `assistant-${requestId}` && !item.streaming));
+        setMessages((current) =>
+          current.filter((item) => item.id !== `assistant-${requestId}` && !item.streaming),
+        );
       }
       if (activeRequestIdRef.current === requestId) setActiveRequestId(null);
     };
@@ -141,21 +153,30 @@ export default function ChatPage() {
   useEffect(() => {
     if (!activeId) {
       setMessages([]);
+      setMessagesLoading(false);
       return undefined;
     }
     let active = true;
     setMessages([]);
+    setMessagesLoading(true);
     chatRequest(`/conversations/${activeId}/messages`, session.accessToken)
       .then((result) => {
         if (active) setMessages(result.items);
       })
       .catch((requestError) => {
         if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setMessagesLoading(false);
       });
     return () => {
       active = false;
     };
   }, [activeId, session.accessToken]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView?.({ behavior: "smooth" });
+  }, [messages]);
 
   useEffect(() => {
     if (!activeId || !socketConnected || !socketRef.current) return;
@@ -226,6 +247,23 @@ export default function ChatPage() {
     });
   }
 
+  function regenerateResponse(message) {
+    if (!activeId || activeRequestId || !socketRef.current || !socketConnected) return;
+    const requestId = crypto.randomUUID();
+    setError("");
+    setActiveRequestId(requestId);
+    socketRef.current.emit(
+      "chat:regenerate",
+      { conversationId: activeId, assistantMessageId: message.id, requestId },
+      (result) => {
+        if (!result?.ok) {
+          setActiveRequestId(null);
+          setError(result?.error ?? "The response could not be regenerated.");
+        }
+      },
+    );
+  }
+
   async function renameConversation(conversation) {
     const title = window.prompt("Choose a conversation title", conversation.title)?.trim();
     if (!title || title === conversation.title) return;
@@ -234,7 +272,9 @@ export default function ChatPage() {
         method: "PATCH",
         body: JSON.stringify({ title }),
       });
-      setConversations((current) => current.map((item) => (item.id === conversation.id ? result.conversation : item)));
+      setConversations((current) =>
+        current.map((item) => (item.id === conversation.id ? result.conversation : item)),
+      );
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -261,8 +301,20 @@ export default function ChatPage() {
   }
 
   return (
-    <main className="flex h-screen min-h-[480px] bg-slate-950 text-slate-100">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/70">
+    <main className="flex h-[100dvh] min-h-[480px] bg-slate-950 text-slate-100">
+      {sidebarOpen && (
+        <button
+          aria-label="Close conversation menu"
+          className="fixed inset-0 z-20 bg-black/60 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+          type="button"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900 transition-transform sm:w-72 md:static md:z-auto md:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
         <div className="flex items-center justify-between p-4">
           <span className="font-semibold tracking-wide text-cyan-200">Synaptiq AI</span>
           <button
@@ -275,7 +327,11 @@ export default function ChatPage() {
           </button>
         </div>
         <label className="relative mx-3 mb-3">
-          <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
+          <Search
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            size={16}
+          />
           <input
             aria-label="Search conversations"
             className="w-full rounded-lg border border-slate-800 bg-slate-950 py-2 pl-9 pr-3 text-sm outline-none focus:border-cyan-700"
@@ -334,41 +390,92 @@ export default function ChatPage() {
         </div>
       </aside>
       <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-          <h1 className="text-sm font-medium text-slate-200">{activeConversation?.title ?? "New conversation"}</h1>
+        <header className="flex items-center justify-between border-b border-slate-800 px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              aria-label={sidebarOpen ? "Close conversation menu" : "Open conversation menu"}
+              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white md:hidden"
+              onClick={() => setSidebarOpen((open) => !open)}
+              type="button"
+            >
+              {sidebarOpen ? <X aria-hidden="true" size={18} /> : <Menu aria-hidden="true" size={18} />}
+            </button>
+            <h1 className="text-sm font-medium text-slate-200">
+              {activeConversation?.title ?? "New conversation"}
+            </h1>
+          </div>
           <p aria-live="polite" className="text-xs text-slate-500">
             {socketConnected ? "Connected" : "Reconnecting…"}
           </p>
         </header>
         {error && (
-          <p className="mx-auto mt-4 max-w-3xl rounded-lg border border-rose-900 bg-rose-950/50 px-4 py-2 text-sm text-rose-200" role="alert">
+          <p
+            className="mx-auto mt-4 max-w-3xl rounded-lg border border-rose-900 bg-rose-950/50 px-4 py-2 text-sm text-rose-200"
+            role="alert"
+          >
             {error}
           </p>
         )}
-        <div aria-live="polite" className="flex-1 overflow-y-auto px-4 py-8">
-          {messages.length === 0 && (
+        <div className="flex-1 overflow-y-auto px-4 py-8">
+          {messagesLoading && (
+            <div aria-label="Loading messages" className="mx-auto max-w-3xl space-y-4">
+              <div className="h-20 animate-pulse rounded-2xl bg-slate-900" />
+              <div className="ml-auto h-16 w-3/4 animate-pulse rounded-2xl bg-slate-900" />
+            </div>
+          )}
+          {!messagesLoading && messages.length === 0 && (
             <div className="mx-auto mt-20 max-w-lg text-center">
               <h2 className="text-2xl font-semibold">What’s on your mind?</h2>
               <p className="mt-2 text-sm text-slate-400">
-                {activeId ? "Write a message to add it to this conversation." : "Create a conversation to get started."}
+                {activeId
+                  ? "Write a message to add it to this conversation."
+                  : "Create a conversation to get started."}
               </p>
             </div>
           )}
-          <ol className="mx-auto max-w-3xl space-y-5">
+          <ol
+            aria-live="polite"
+            aria-relevant="additions text"
+            className="mx-auto max-w-3xl space-y-5"
+            role="log"
+          >
             {messages.map((message) => (
               <li className="rounded-2xl bg-slate-900 px-5 py-4" key={message.id}>
                 <p className="mb-2 text-xs font-medium uppercase tracking-wide text-cyan-300">
                   {message.role === "user" ? "You" : "Synaptiq"}
                 </p>
-                <p className="whitespace-pre-wrap text-sm leading-7 text-slate-200">
-                  {message.content}
-                  {message.streaming && <span aria-label="Assistant is typing" className="ml-1 animate-pulse">▍</span>}
-                </p>
+                <div>
+                  {message.role === "assistant" ? (
+                    <MarkdownMessage content={message.content} />
+                  ) : (
+                    <p className="whitespace-pre-wrap text-sm leading-7 text-slate-200">{message.content}</p>
+                  )}
+                  {message.streaming && (
+                    <span aria-label="Assistant is typing" className="ml-1 animate-pulse">
+                      ▍
+                    </span>
+                  )}
+                </div>
+                {message.role === "assistant" &&
+                  !message.streaming &&
+                  message.id === [...messages].reverse().find((item) => item.role === "assistant")?.id && (
+                    <button
+                      aria-label="Regenerate response"
+                      className="mt-3 inline-flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+                      disabled={Boolean(activeRequestId)}
+                      onClick={() => regenerateResponse(message)}
+                      type="button"
+                    >
+                      <RefreshCcw aria-hidden="true" size={13} />
+                      Regenerate
+                    </button>
+                  )}
               </li>
             ))}
+            <li aria-hidden="true" ref={messagesEndRef} />
           </ol>
         </div>
-        <form className="mx-auto mb-6 flex w-full max-w-3xl gap-3 px-4" onSubmit={sendMessage}>
+        <form className="mx-auto mb-6 flex w-full max-w-3xl gap-3 px-4" onSubmit={sendMessage} ref={formRef}>
           <label className="sr-only" htmlFor="message">
             Write a message
           </label>
@@ -378,6 +485,12 @@ export default function ChatPage() {
             id="message"
             maxLength={12000}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                formRef.current?.requestSubmit();
+              }
+            }}
             placeholder={activeId ? "Write a message…" : "Create a conversation first"}
             rows={1}
             value={draft}

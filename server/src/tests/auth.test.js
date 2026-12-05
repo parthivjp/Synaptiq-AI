@@ -41,13 +41,19 @@ describe("authentication routes", () => {
   });
 
   it("rejects malformed, duplicate, and incorrect credentials", async () => {
-    expect((await request(app).post("/api/auth/signup").send({ email: "bad", password: "short" })).status).toBe(400);
+    expect(
+      (await request(app).post("/api/auth/signup").send({ email: "bad", password: "short" })).status,
+    ).toBe(400);
 
     const first = await request(app).post("/api/auth/signup").send(credentials);
     expect(first.status).toBe(201);
     expect((await request(app).post("/api/auth/signup").send(credentials)).status).toBe(409);
     expect(
-      (await request(app).post("/api/auth/login").send({ ...credentials, password: "wrong-password" })).status,
+      (
+        await request(app)
+          .post("/api/auth/login")
+          .send({ ...credentials, password: "wrong-password" })
+      ).status,
     ).toBe(401);
   });
 

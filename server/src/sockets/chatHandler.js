@@ -4,7 +4,7 @@ import { cacheKey, responseCache } from "../ai/cache.js";
 import { env } from "../config/env.js";
 import { Conversation, Message } from "../modules/conversations/model.js";
 import { allowSocketMessage } from "./rateLimit.js";
-import { joinSchema, sendSchema, stopSchema } from "./validation.js";
+import { joinSchema, regenerateSchema, sendSchema, stopSchema } from "./validation.js";
 
 const ROOM_PREFIX = "conversation:";
 
@@ -28,15 +28,16 @@ function waitForRetry(delay, signal) {
       reject(new DOMException("Generation stopped.", "AbortError"));
       return;
     }
-    const timer = setTimeout(resolve, delay);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(new DOMException("Generation stopped.", "AbortError"));
-      },
-      { once: true },
-    );
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, delay);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      reject(new DOMException("Generation stopped.", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -60,6 +61,125 @@ async function* streamWithRetry(provider, messages, signal) {
 
 function safeErrorMessage() {
   return "The assistant couldn't generate a reply. Please try again.";
+}
+
+async function runGeneration({
+  io,
+  socket,
+  provider,
+  activeGenerations,
+  conversation,
+  requestId,
+  context,
+  replacedMessageId,
+  cacheEnabled = true,
+}) {
+  const conversationId = conversation._id.toString();
+  const controller = new AbortController();
+  activeGenerations.set(requestId, { controller, conversationId });
+  const assistantId = new mongoose.Types.ObjectId();
+  const key = cacheKey(context, provider.constructor.name);
+  let response = cacheEnabled ? responseCache.get(key) : undefined;
+  const startedAt = Date.now();
+
+  try {
+    if (response) {
+      for (let offset = 0; offset < response.length; offset += 12) {
+        if (controller.signal.aborted) throw new DOMException("Generation stopped.", "AbortError");
+        io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:token", {
+          conversationId,
+          requestId,
+          messageId: assistantId.toString(),
+          token: response.slice(offset, offset + 12),
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } else {
+      response = "";
+      for await (const token of streamWithRetry(provider, context, controller.signal)) {
+        response += token;
+        io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:token", {
+          conversationId,
+          requestId,
+          messageId: assistantId.toString(),
+          token,
+        });
+      }
+      if (cacheEnabled) responseCache.set(key, response);
+    }
+
+    if (controller.signal.aborted) throw new DOMException("Generation stopped.", "AbortError");
+    if (!response.trim()) throw new Error("AI provider returned an empty response.");
+
+    const responseTimeMs = Date.now() - startedAt;
+    const assistantMessage = await Message.create({
+      _id: assistantId,
+      conversationId,
+      userId: socket.data.user.id,
+      role: "assistant",
+      content: response,
+      tokenUsage: { input: estimateTokens(JSON.stringify(context)), output: estimateTokens(response) },
+      responseTimeMs,
+    });
+    if (replacedMessageId) {
+      await Message.deleteOne({
+        _id: replacedMessageId,
+        conversationId,
+        userId: socket.data.user.id,
+        role: "assistant",
+      });
+    }
+    conversation.updatedAt = new Date();
+    await conversation.save();
+    io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:done", {
+      conversationId,
+      requestId,
+      replacedMessageId,
+      message: {
+        id: assistantMessage._id.toString(),
+        role: assistantMessage.role,
+        content: assistantMessage.content,
+        tokenUsage: assistantMessage.tokenUsage,
+        responseTimeMs: assistantMessage.responseTimeMs,
+        createdAt: assistantMessage.createdAt,
+      },
+    });
+  } catch (error) {
+    if (error.name === "AbortError" || controller.signal.aborted) {
+      io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:stopped", { conversationId, requestId });
+    } else {
+      console.error("AI generation failed.", { errorType: error.name ?? "Error", requestId });
+      io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:error", {
+        conversationId,
+        requestId,
+        code: "AI_GENERATION_FAILED",
+        message: safeErrorMessage(),
+      });
+    }
+  } finally {
+    activeGenerations.delete(requestId);
+  }
+}
+
+function historyBefore(message, userId, conversationId) {
+  return Message.find({
+    userId,
+    conversationId,
+    $or: [
+      { createdAt: { $lt: message.createdAt } },
+      { createdAt: message.createdAt, _id: { $lt: message._id } },
+    ],
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(40)
+    .lean();
+}
+
+function buildHistoryContext(messages, category) {
+  return buildContext(
+    messages.reverse().map(({ role, content }) => ({ role, content })),
+    category,
+  );
 }
 
 export function registerChatHandlers(io, socket, provider) {
@@ -92,7 +212,12 @@ export function registerChatHandlers(io, socket, provider) {
       }
       if (!allowSocketMessage(socket.data.user.id, socket.handshake.address)) {
         acknowledge({ ok: false, error: "Message rate limit exceeded." });
-        emitError(socket, "You're sending messages too quickly. Please wait a moment.", "RATE_LIMITED", requestId);
+        emitError(
+          socket,
+          "You're sending messages too quickly. Please wait a moment.",
+          "RATE_LIMITED",
+          requestId,
+        );
         return;
       }
       if (activeGenerations.has(requestId)) {
@@ -122,18 +247,12 @@ export function registerChatHandlers(io, socket, provider) {
       }
       conversation.updatedAt = new Date();
       await conversation.save();
-
       const recent = await Message.find({ conversationId, userId: socket.data.user.id })
         .sort({ createdAt: -1, _id: -1 })
         .limit(40)
         .lean();
-      const context = buildContext(
-        recent.reverse().map(({ role, content }) => ({ role, content })),
-        conversation.category,
-      );
-      const key = cacheKey(context, provider.constructor.name);
-      const controller = new AbortController();
-      activeGenerations.set(requestId, { controller, conversationId });
+      const context = buildHistoryContext(recent, conversation.category);
+
       io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:user-message", {
         conversationId,
         requestId,
@@ -151,77 +270,79 @@ export function registerChatHandlers(io, socket, provider) {
         },
       });
       acknowledge({ ok: true, requestId, messageId: userMessage._id.toString() });
+      await runGeneration({ io, socket, provider, activeGenerations, conversation, requestId, context });
+    } catch (error) {
+      acknowledge({ ok: false, error: error.message });
+      if (requestId) emitError(socket, error.message, error.code ?? "CHAT_REQUEST_FAILED", requestId);
+    }
+  });
 
-      const assistantId = new mongoose.Types.ObjectId();
-      let response = responseCache.get(key);
-      const startedAt = Date.now();
-      try {
-        if (response) {
-          for (let offset = 0; offset < response.length; offset += 12) {
-            if (controller.signal.aborted) throw new DOMException("Generation stopped.", "AbortError");
-            io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:token", {
-              conversationId,
-              requestId,
-              messageId: assistantId.toString(),
-              token: response.slice(offset, offset + 12),
-            });
-            await new Promise((resolve) => setImmediate(resolve));
-          }
-        } else {
-          response = "";
-          for await (const token of streamWithRetry(provider, context, controller.signal)) {
-            response += token;
-            io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:token", {
-              conversationId,
-              requestId,
-              messageId: assistantId.toString(),
-              token,
-            });
-          }
-          responseCache.set(key, response);
-        }
-
-        if (controller.signal.aborted) throw new DOMException("Generation stopped.", "AbortError");
-        if (!response.trim()) throw new Error("AI provider returned an empty response.");
-        const responseTimeMs = Date.now() - startedAt;
-        const assistantMessage = await Message.create({
-          _id: assistantId,
-          conversationId,
-          userId: socket.data.user.id,
-          role: "assistant",
-          content: response,
-          tokenUsage: { input: estimateTokens(JSON.stringify(context)), output: estimateTokens(response) },
-          responseTimeMs,
-        });
-        conversation.updatedAt = new Date();
-        await conversation.save();
-        io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:done", {
-          conversationId,
-          requestId,
-          message: {
-            id: assistantMessage._id.toString(),
-            role: assistantMessage.role,
-            content: assistantMessage.content,
-            tokenUsage: assistantMessage.tokenUsage,
-            responseTimeMs: assistantMessage.responseTimeMs,
-            createdAt: assistantMessage.createdAt,
-          },
-        });
-      } catch (error) {
-        if (error.name === "AbortError" || controller.signal.aborted) {
-          io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:stopped", { conversationId, requestId });
-        } else {
-          console.error("AI generation failed.", { errorType: error.name ?? "Error", requestId });
-          io.to(`${ROOM_PREFIX}${conversationId}`).emit("chat:error", {
-            conversationId,
-            requestId,
-            code: "AI_GENERATION_FAILED",
-            message: safeErrorMessage(),
-          });
-        }
-      } finally {
-        activeGenerations.delete(requestId);
+  socket.on("chat:regenerate", async (payload, acknowledge = () => {}) => {
+    let requestId;
+    try {
+      const data = validatePayload(regenerateSchema, payload);
+      requestId = data.requestId;
+      if (!socket.rooms.has(`${ROOM_PREFIX}${data.conversationId}`)) {
+        acknowledge({ ok: false, error: "Join this conversation before regenerating a response." });
+        return;
       }
+      if (!allowSocketMessage(socket.data.user.id, socket.handshake.address)) {
+        acknowledge({ ok: false, error: "Message rate limit exceeded." });
+        emitError(
+          socket,
+          "You're sending messages too quickly. Please wait a moment.",
+          "RATE_LIMITED",
+          requestId,
+        );
+        return;
+      }
+      if (activeGenerations.has(requestId)) {
+        acknowledge({ ok: false, error: "This request is already being generated." });
+        return;
+      }
+
+      const conversation = await Conversation.findOne({
+        _id: data.conversationId,
+        userId: socket.data.user.id,
+      });
+      const previousAssistant = await Message.findOne({
+        _id: data.assistantMessageId,
+        conversationId: data.conversationId,
+        userId: socket.data.user.id,
+        role: "assistant",
+      }).lean();
+      if (!conversation || !previousAssistant) {
+        acknowledge({ ok: false, error: "Assistant response was not found." });
+        return;
+      }
+      const latest = await Message.findOne({
+        conversationId: data.conversationId,
+        userId: socket.data.user.id,
+      })
+        .sort({ createdAt: -1, _id: -1 })
+        .select("_id")
+        .lean();
+      if (latest?._id.toString() !== previousAssistant._id.toString()) {
+        acknowledge({ ok: false, error: "Only the latest assistant response can be regenerated." });
+        return;
+      }
+
+      const context = buildHistoryContext(
+        await historyBefore(previousAssistant, socket.data.user.id, data.conversationId),
+        conversation.category,
+      );
+      acknowledge({ ok: true, requestId, replacedMessageId: previousAssistant._id.toString() });
+      await runGeneration({
+        io,
+        socket,
+        provider,
+        activeGenerations,
+        conversation,
+        requestId,
+        context,
+        replacedMessageId: previousAssistant._id,
+        cacheEnabled: false,
+      });
     } catch (error) {
       acknowledge({ ok: false, error: error.message });
       if (requestId) emitError(socket, error.message, error.code ?? "CHAT_REQUEST_FAILED", requestId);

@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 const credentials = z.object({
-  email: z.string().email().max(254).transform((email) => email.toLowerCase()),
+  email: z
+    .string()
+    .email()
+    .max(254)
+    .transform((email) => email.toLowerCase()),
   password: z.string().min(8).max(128),
 });
 

@@ -15,7 +15,9 @@ describe("buildContext", () => {
     expect(context[0].content).toContain("professional assistant");
     expect(context.at(-1)).toEqual({ role: "user", content: "latest question" });
     expect(context.filter((message) => message.role === "system")).toHaveLength(1);
-    expect(context.reduce((sum, message) => sum + estimateTokens(message.content), 0)).toBeLessThanOrEqual(80);
+    expect(context.reduce((sum, message) => sum + estimateTokens(message.content), 0)).toBeLessThanOrEqual(
+      80,
+    );
   });
 
   it("falls back to the casual prompt for unknown categories", () => {

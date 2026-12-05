@@ -58,7 +58,8 @@ function clearSessionCookie() {
 
 async function issueSession(user, existingSession) {
   const now = new Date();
-  const expiresAt = existingSession?.expiresAt ?? new Date(now.getTime() + env.REFRESH_TOKEN_TTL_DAYS * 86400000);
+  const expiresAt =
+    existingSession?.expiresAt ?? new Date(now.getTime() + env.REFRESH_TOKEN_TTL_DAYS * 86400000);
   const jti = existingSession?.jti ?? randomUUID();
   const refreshToken = createRefreshToken(user._id.toString(), jti, expiresAt);
   const tokenHash = hashToken(refreshToken);
@@ -135,7 +136,11 @@ export async function rotateRefreshToken(token) {
   }
 
   const presentedHash = hashToken(token);
-  if (session.revokedAt || session.userId.toString() !== payload.sub || !tokensMatch(session.tokenHash, presentedHash)) {
+  if (
+    session.revokedAt ||
+    session.userId.toString() !== payload.sub ||
+    !tokensMatch(session.tokenHash, presentedHash)
+  ) {
     await RefreshSession.updateMany({ userId: session.userId, revokedAt: null }, { revokedAt: new Date() });
     const error = new Error("Refresh token reuse detected; all sessions have been revoked.");
     error.status = 401;

@@ -2,6 +2,8 @@ import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider.jsx";
 import AuthPage from "../features/auth/AuthPage.jsx";
 import ChatPage from "../features/chat/ChatPage.jsx";
+import { ToastProvider } from "../components/ui/ToastProvider.jsx";
+import ErrorBoundary from "../components/ui/ErrorBoundary.jsx";
 
 function LandingPage() {
   const { session } = useAuth();
@@ -38,13 +40,17 @@ function ProtectedChat() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Routes>
-        <Route element={<LandingPage />} path="/" />
-        <Route element={<AuthPage mode="login" />} path="/login" />
-        <Route element={<AuthPage mode="signup" />} path="/signup" />
-        <Route element={<ProtectedChat />} path="/chat" />
-      </Routes>
-    </AuthProvider>
+    <ToastProvider>
+      <ErrorBoundary>
+        <AuthProvider>
+          <Routes>
+            <Route element={<LandingPage />} path="/" />
+            <Route element={<AuthPage mode="login" />} path="/login" />
+            <Route element={<AuthPage mode="signup" />} path="/signup" />
+            <Route element={<ProtectedChat />} path="/chat" />
+          </Routes>
+        </AuthProvider>
+      </ErrorBoundary>
+    </ToastProvider>
   );
 }
